@@ -6,6 +6,12 @@ Run independent ARM jobs on up to four Mac worker threads from BBC BASIC or 32-b
 
 **[Download A15Jobs.zip for RISC OS](https://github.com/RiscOSOne/MWC/raw/refs/heads/main/downloads/A15Jobs.zip)** · [Guest instructions](A15Jobs/ReadMe%2Cfff) · [C interface](A15Jobs/h/mwcjobs)
 
+## Does this support a dual-core Titanium?
+
+This release targets **A15Emulate on a Mac**. Its four worker threads run on the host. They do not represent four emulated CPUs.
+
+The [Elesar Titanium motherboard](https://shop.elesar.co.uk/image/data/brief-ti22.pdf) uses a dual-core TI AM5728. A native Titanium version would need a matching MWC module to start and manage core 1 while core 0 runs RISC OS. The BASIC and C libraries can detect a native MWC service, but this package does not include a Titanium module. The supplied Pi 4 and i.MX6 hardware builds are for other boards. No physical Titanium test is claimed here.
+
 ## See it running
 
 The BASIC demo drew the same Mandelbrot image in **1.30 seconds on one worker and 0.35 seconds on four**. The graph on the left records the run, with a separate history for each worker. The title above the image gives the elapsed times and checksum.
