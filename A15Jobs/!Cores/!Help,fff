@@ -1,0 +1,8 @@
+Copyright (c) RISC OS Technologies 2026. All rights reserved.
+A15Emulate extension under CDDL-1.0. Original !Cores by Andrew Youll, MIT.
+
+Open !Cores and RunBASIC in the A15Jobs folder. Resources shows the time
+each worker spends in batches as a share of real elapsed time, including
+translation. Core 0 runs the desktop. Memory shows the RISC OS allocation.
+The counters cover this emulator session. A deliberate test fault in Check
+is expected. Jobs with OS calls or conflicting writes retry on core 0.

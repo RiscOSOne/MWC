@@ -1,0 +1,17 @@
+<!-- Copyright (c) RISC OS Technologies 2026. All rights reserved. CDDL-1.0 -->
+<svg xmlns="http://www.w3.org/2000/svg" width="680" height="680" viewBox="0 0 34 34">
+<defs>
+<linearGradient id="metal" x2="0%" y2="100%"><stop stop-color="#fff"/><stop offset=".5" stop-color="#becddf"/><stop offset="1" stop-color="#657994"/></linearGradient>
+<linearGradient id="ice" x2="0%" y2="100%"><stop stop-color="#88ffff"/><stop offset="1" stop-color="#0096f7"/></linearGradient>
+<linearGradient id="lime" x2="0%" y2="100%"><stop stop-color="#beff88"/><stop offset="1" stop-color="#09cc87"/></linearGradient>
+</defs>
+<path d="M9 1V33 M14.3 1V33 M19.7 1V33 M25 1V33 M1 9H33 M1 14.3H33 M1 19.7H33 M1 25H33" stroke="#754510" stroke-width="3.5"/>
+<path d="M9 1V33 M14.3 1V33 M19.7 1V33 M25 1V33 M1 9H33 M1 14.3H33 M1 19.7H33 M1 25H33" stroke="#ffd46a" stroke-width="2"/>
+<rect x="4" y="4" width="26" height="26" rx="4" fill="url(#metal)" stroke="#071733" stroke-width="1.5"/>
+<rect x="6.5" y="6.5" width="21" height="21" rx="2.8" fill="#081931"/>
+<rect x="8.5" y="8.5" width="7.5" height="7.5" rx="1.6" fill="url(#ice)"/>
+<rect x="18" y="8.5" width="7.5" height="7.5" rx="1.6" fill="url(#lime)"/>
+<rect x="8.5" y="18" width="7.5" height="7.5" rx="1.6" fill="url(#lime)"/>
+<rect x="18" y="18" width="7.5" height="7.5" rx="1.6" fill="url(#lime)"/>
+<path d="M10 12V10H14 M19.5 12V10H23.5 M10 21.5V19.5H14 M19.5 21.5V19.5H23.5" stroke="white" stroke-opacity="0.7" fill="none"/>
+</svg>

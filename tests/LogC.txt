@@ -1,0 +1,10 @@
+MWCJobs: 4 worker cores
+  core 0: 1.18 s, check B5C456E4, poll word 1
+  1 worker: 1.19 s, check B5C456E4, poll word 1
+  all workers: 0.35 s, check B5C456E4, poll word 1
+  all workers (wait): 0.33 s, check B5C456E4
+  20 jobs of 20000 tiny items: 0 items not done exactly once each
+  200 tiny jobs: 600 us each
+  stopped early: ok
+  a job that crashes: reported
+PASS

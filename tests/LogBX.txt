@@ -1,0 +1,5 @@
+MWCJobs examples for BASIC: 4 worker cores
+1. VFP: core 0 211 cs, workers 58 cs, workers and core 0 53 cs; 0 points differ
+2. Lock: core 0 26 cs, workers and core 0 1 cs; totals 50000 and 50000
+3. SWIs: core 0 0 cs, workers 0 cs; 0 of 16 blocks wrong
+PASS

@@ -1,0 +1,1 @@
+| Copyright (c) RISC OS Technologies 2026. All rights reserved.Set MWCJobs$Dir <Obey$Dir>WimpSlot -min 8000KRun <MWCJobs$Dir>.MandelC -test <MWCJobs$Dir>.LogCRun <MWCJobs$Dir>.ExamplesC <MWCJobs$Dir>.LogCX

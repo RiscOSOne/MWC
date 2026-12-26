@@ -1,0 +1,44 @@
+Copyright (c) RISC OS Technologies 2026. All rights reserved.
+A15 extensions under CDDL-1.0. Original MWCJobs and !Cores by Andrew
+Youll, MIT. Both licences are included.
+
+A15Emulate  -  MWCJobs
+
+Start !Cores, then double-click RunBASIC or RunC. Each draws the
+Mandelbrot set on one worker and then on all available workers. The
+window title shows elapsed times and a checksum. Click to repeat.
+Resources shows elapsed worker time including translation, broken
+down by worker. Memory shows RISC OS allocations. The desktop runs on
+the main emulated CPU and is not counted as an extra worker.
+
+Check and CheckC run the supplied tests. Allow them to finish before
+opening LogB and LogBX or LogC and LogCX. They overwrite those files.
+A deliberate failed job tests fault handling. The original BASIC
+reports label wait as workers and core 0. In the A15 version the
+desktop waits and commits the results. Use wall times from RunBASIC
+or RunC for comparisons.
+
+Use this package with the matching A15Emulate build. No boot module is
+required. Do not load hardware MWC modules. This is an MWCJobs port,
+not a provider of the native MWC module SWIs or UnixLib threads.
+
+Developer notes
+
+See h.mwcjobs for the C API. Link o.MWCJobsLib with the 32-bit C
+library. BuildDDE uses the DDE paths. For BASIC set MWCJobs$Dir to
+this directory and LIBRARY "<MWCJobs$Dir>.MWCJobs", then PROCmwcj_init.
+
+Use ARM-state routines on independent items. Initialise input, output
+and stack memory before dispatch. If the Wimp remapped your slot,
+touch the working pages again as the demos do. Avoid OS and library
+calls in compute loops. No two items may rely on each other's writes.
+Use mwcj_lock for shared updates. Lock and SWI calls cause the batch
+to run serially. Invalid accesses can fail a job. Earlier completed
+batches remain visible. Stack sizes are 4 KiB in BASIC and 16 KiB in C.
+
+Start queues work. Poll runs synchronous batches up to the time budget
+with at least one batch, so a heavy batch may exceed it. Wait drains
+the job. Requesting the C completion word can also block until done.
+Return to the Wimp between polls for interactive work. Each lane has
+an 8 MiB working set limit and a four-second watchdog per batch.
+Set A15_NO_JOBS=1 at Mac launch to exercise the single CPU path.

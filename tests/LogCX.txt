@@ -1,0 +1,7 @@
+MWCJobs examples: 4 worker cores
+1. VFP: core 0 839 cs, workers 222 cs, workers (wait) 216 cs; 68729 points in the set
+2. Lock: core 0 11 cs, workers 12 cs, workers (wait) 8 cs; 100000 items, longest 350 steps
+3. SWIs: core 0 9 cs, workers 8 cs, workers (wait) 8 cs; 32 blocks
+4. Errors: 8 of 8 came back: System variable 'NoSuchFS$Path' not found
+5. Poll word: done in 9 cs, woken by the word 1 times, other events 38; 100000 items
+PASS

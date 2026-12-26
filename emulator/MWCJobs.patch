@@ -1,0 +1,429 @@
+--- a/Source/core/arm/arm.h
++++ b/Source/core/arm/arm.h
+@@ -83,6 +83,9 @@
+     // state. Always walks as privileged: the hook runs before the SWI
+     // exception, often still in USR, but SpriteExtend would run in SVC.
+     bool try_data_slice(uint32_t va, bool write, uint32_t &pa);
++    // Copyright (c) RISC OS Technologies 2026. All rights reserved.
++    bool job_worker = false;
++    bool try_job_fetch(uint32_t va, uint32_t &pa);
+     bool try_user_phys(uint32_t va, bool write, uint32_t &pa);
+     bool try_phys(uint32_t va, uint32_t &pa);
+     bool try_ld32(uint32_t va, uint32_t &out);
+--- a/Source/core/arm/arm.cpp
++++ b/Source/core/arm/arm.cpp
+@@ -131,7 +131,7 @@
+     // read in the SCL (fc1729c8) that a real high-vectors machine never makes
+     // because ValidateAddress fails there first.  The per-pc dedup below keeps
+     // the log readable if that ever regresses.
+-    static uint32_t seen[256]; static int nseen = 0;
++    static thread_local uint32_t seen[256]; static thread_local int nseen = 0;
+     bool logged = false;
+     for (int i = 0; i < nseen; i++) if (seen[i] == pc) { logged = true; break; }
+     if (!logged || fault) {
+@@ -3190,6 +3190,17 @@
+     return bus_.jit_direct_ram(pa & ~3u, write) == Bus::DirectRam::Slice;
+ }
+ 
++// Copyright (c) RISC OS Technologies 2026. All rights reserved.
++bool ARM::try_job_fetch(uint32_t va, uint32_t &pa)
++{
++    if (!try_user_phys(va, false, pa)) return false;
++    const auto fsr=cp15_->fsr(), far=cp15_->far();
++    bool fault=false;
++    pa=mmu_->translate(va,Acc::Fetch,false,fault);
++    cp15_->set_fault(fsr,far);
++    return !fault;
++}
++
+ bool ARM::try_user_phys(uint32_t va, bool write, uint32_t &pa)
+ {
+     if (!arch_v7_ || mode() != MODE_USR || va < 4096 ||
+@@ -3638,6 +3649,11 @@
+ 
+ void ARM::op_swi(uint32_t insn)
+ {
++    if (job_worker) {
++        guest_swi_ = false;
++        if (swi_hook_) swi_hook_(insn & 0xffffff, *this, swi_ctx_);
++        return;
++    }
+     // Copyright (c) RISC OS Technologies 2026. All rights reserved.
+     guest_swi_ = false;
+     const uint32_t graphics_swi=(insn&0x00ffffffu)&~0x20000u;
+@@ -4150,7 +4166,7 @@
+     static const bool swi_hist = getenv("CoreV7_SWIHIST") != nullptr;
+     if (swi_hist) {   // which SWIs dominate (find a busy-wait's poll)
+         static std::unordered_map<uint32_t, uint64_t> hist;
+-        static uint64_t total = 0;
++        static thread_local uint64_t total = 0;
+         hist[(insn & 0x00ffffff) & ~0x20000u]++;
+         if ((++total % 2000000) == 0) {
+             std::vector<std::pair<uint32_t, uint64_t>> v(hist.begin(), hist.end());
+@@ -6434,8 +6450,8 @@
+ {
+     static const bool on = getenv("CoreV5TE_UNDEFTRACE") != nullptr;
+     if (on) {
+-        static uint32_t seen[16] = {0};
+-        static int nseen = 0;
++        static thread_local uint32_t seen[16] = {0};
++        static thread_local int nseen = 0;
+         bool fresh = true;
+         for (int i = 0; i < nseen; i++) if (seen[i] == insn) { fresh = false; break; }
+         if (fresh) {
+--- a/Source/core/arm/vfp.h
++++ b/Source/core/arm/vfp.h
+@@ -39,7 +39,7 @@
+     int      present; // is the VFP unit enabled/available
+ };
+ 
+-extern VFP vfp;   // single emulated CPU
++extern thread_local VFP vfp;   // one bank per emulation thread
+ 
+ // Reset the VFP/NEON unit to power-on state (called from ARM::reset()).
+ void vfp_reset();
+--- a/Source/core/arm/vfp.cpp
++++ b/Source/core/arm/vfp.cpp
+@@ -15,12 +15,12 @@
+ 
+ namespace corev5te {
+ 
+-VFP vfp;
++thread_local VFP vfp;
+ 
+ // Bridge to the current CPU: the executor was written against a global `arm`
+ // register file + free-function memory access; route both to the live ARM
+ // instance (single CPU, emulator thread). Set once per vfp_opcode() entry.
+-static ARM* A;
++static thread_local ARM* A;
+ static inline uint32_t mem_read32(uint32_t a)              { return A->ld32(a); }
+ static inline void     mem_write32(uint32_t a, uint32_t v) { A->st32(a, v); }
+ 
+--- a/Source/core/arm/neon.cpp
++++ b/Source/core/arm/neon.cpp
+@@ -29,7 +29,7 @@
+ namespace corev5te {
+ 
+ // Bridge to the current CPU (single CPU, emulator thread); set on entry.
+-static ARM* A;
++static thread_local ARM* A;
+ 
+ // Copyright (c) RISC OS Technologies 2026. All rights reserved.
+ // SPDX-License-Identifier: CDDL-1.0
+--- a/tools/viewer.mm
++++ b/tools/viewer.mm
+@@ -21,6 +21,7 @@
+ #include "../Source/core/view_layout.h"
+ #include "../Source/core/host_mode.h"
+ #include "../Source/core/Graphics/plot_accel.h"
++#include "../Source/core/a15_jobs.h"
+ #include <atomic>
+ #include <chrono>
+ #include <cmath>
+@@ -96,6 +97,7 @@
+     // they were translated under the old mapping.
+     void do_reset(Jit *jit)
+     {
++        a15jobs::stats={};
+         cp15.reset();
+         if (uint32_t fix = mc->softload_ttbr_fixup()) cp15.set_ttbr_fixup(fix);
+         mc->hal().reset();
+@@ -120,7 +122,10 @@
+         cpu->set_mmu(mmu);
+         if (arch_v7) { cpu->set_arch_v7(true); fprintf(stderr, "viewer: CPU = ARMv7-A (Cortex-A15)\n"); }
+         host_swi.fs = hostfs.enabled() ? &hostfs : nullptr;
+-        cpu->set_swi_hook(&HostSwi::hook, &host_swi);
++        cpu->set_swi_hook([](uint32_t n, ARM& c, void *p) {
++            if (n == 0x7b13fu && a15jobs::service(c)) return true;
++            return HostSwi::hook(n,c,p);
++        }, &host_swi);
+         cpu->reset();
+         if (uint32_t entry = m.softload_entry()) cpu->set_reg(15, entry);
+         if (uint32_t fix = m.softload_ttbr_fixup()) {
+@@ -139,6 +144,7 @@
+ 
+     void loop()
+     {
++        vfp_reset();
+         // Keep the guest rendering worker and its Metal submissions responsive.
+         pthread_set_qos_class_self_np(QOS_CLASS_USER_INTERACTIVE, 0);
+         if (use_jit) {
+--- a/tools/build-app.sh
++++ b/tools/build-app.sh
+@@ -112,6 +112,14 @@
+ case "$src_path/" in "$dst_path/"*) echo "Overlapping HostFS paths" >&2; exit 1;; esac
+ case "$dst_path/" in "$src_path/"*) echo "Overlapping HostFS paths" >&2; exit 1;; esac
+ /usr/bin/rsync -a --checksum --delete "$src_path/" "$dst_path/"
++# Include the guest libraries without altering the selected seed or !Boot.
++if [ -d "$PWD/A15Jobs" ]; then
++    for part in "$dst_path/Utilities" "$dst_path/Utilities/A15Jobs"; do
++        if [ -L "$part" ]; then echo "Unsafe guest utility link" >&2; exit 1; fi
++    done
++    mkdir -p "$dst_path/Utilities/A15Jobs"
++    /usr/bin/rsync -a --checksum --delete "$PWD/A15Jobs/" "$dst_path/Utilities/A15Jobs/"
++fi
+ echo "  BOOT default !Boot and applications -> bundle"
+ cat > "$APP/Contents/Info.plist" <<'PLIST'
+ <?xml version="1.0" encoding="UTF-8"?>
+--- /dev/null
++++ b/Source/core/a15_jobs.h
+@@ -0,0 +1,259 @@
++// Copyright (c) RISC OS Technologies 2026. All rights reserved.
++// SPDX-License-Identifier: CDDL-1.0
++#pragma once
++#include "arm/arm.h"
++#include "arm/vfp.h"
++#include "jit/jit.h"
++#include <algorithm>
++#include <array>
++#include <atomic>
++#include <chrono>
++#include <cstring>
++#include <mutex>
++#include <thread>
++#include <unordered_map>
++#include <vector>
++#include <memory>
++#include <cstdio>
++#include <cstdlib>
++
++namespace corev5te::a15jobs {
++using U=uint32_t;
++constexpr U signature=0x4131354a;
++// Read only on the main emulator thread. Durations are elapsed wall time
++// per worker and include translation and any host scheduling delay.
++struct Stats {
++    uint64_t us[4]{};
++    U batches=0,items=0,fallback=0,faults=0;
++};
++inline thread_local Stats stats;
++inline uint64_t micros(){
++    using namespace std::chrono;
++    return duration_cast<microseconds>(steady_clock::now().time_since_epoch()).count();
++}
++struct Request { U fn,arg,start,count,width,stack,size,loop,done; };
++struct Team {
++    ARM &main;
++    Request q;
++    std::mutex gate;
++    std::atomic<bool> stop{false};
++    std::chrono::steady_clock::time_point until;
++    Team(ARM &a, Request r):main(a),q(r),until(std::chrono::steady_clock::now()+std::chrono::seconds(4)) {}
++    // The guest is paused. Serialise translation and never expose I/O.
++    bool map(U va,U& pa,bool write=false,bool code=false) {
++        std::lock_guard<std::mutex> lock(gate);
++        if (code) return main.try_job_fetch(va,pa);
++        return main.try_user_phys(va,write,pa);
++    }
++};
++struct Page {
++    U pa=0;
++    uint8_t *original=nullptr;
++    bool dirty=false,code=false;
++    alignas(16) uint8_t buf[4096];
++};
++struct Lane final:Bus {
++    Team &team;
++    std::unordered_map<U,Page> pages;
++    std::unordered_map<U,U> aliases;
++    bool fault=false,retry=false,completed=false;
++    uint64_t elapsed=0;
++    U begin,end,low,top,accessed=0,current=0;
++    Lane(Team &t,U a,U b,U i):team(t),begin(a),end(b),
++        low(t.q.stack+i*t.q.size),top(low+t.q.size) {}
++    Page* fail(bool unsupported=false,int line=__builtin_LINE()) {
++        if(getenv("A15_JOBS_TRACE") && !team.stop)
++            fprintf(stderr,"lane fault line=%d start=%u va=%08x current=%08x sp=%08x\n",line,begin,accessed,current,top);
++        if (unsupported) retry=true; else fault=true;
++        team.stop=true;
++        return nullptr;
++    }
++    Page* page(U a,bool wr=false,bool code=false) {
++        if(team.stop)return nullptr;
++        accessed=a; U va=a&~4095u;
++        auto it=pages.find(va);
++        if(it==pages.end()){
++            if(pages.size()>=2048)return fail(true);
++            U pa;
++            if(!team.map(va,pa))return fail();
++            if(pa&4095)return fail(true);
++            for(U k=1024;k<4096;k+=1024){
++                U x;
++                if(!team.map(va+k,x)||x!=pa+k)return fail(true);
++            }
++            uint8_t *raw=team.main.bus().host_ram_span(pa,4096);
++            if(!raw || !aliases.emplace(pa,va).second)return fail(true);
++            it=pages.try_emplace(va).first;
++            it->second.pa=pa;
++            it->second.original=raw;
++            std::memcpy(it->second.buf,raw,4096);
++        }
++        auto &p=it->second;
++        if((code&&!p.code)||(wr&&!p.dirty)){
++            for(U k=0;k<4096;k+=1024){
++                U x;
++                if(!team.map(va+k,x,wr,code)||x!=p.pa+k)return fail();
++            }
++            p.code|=code;
++            p.dirty|=wr;
++        }
++        return &p;
++    }
++    void jit_mark_code_page(U a) override {page(a,false,true);}
++    const uint8_t* host_ptr(U a) override {
++        Page *p=page(a);return p?p->buf+(a&4095):nullptr;
++    }
++    uint8_t* host_ptr_mut(U a) override {
++        Page *p=page(a,true);return p?p->buf+(a&4095):nullptr;
++    }
++    template<class T> T read(U a,Access *status) {
++        T n=0;
++        for(U i=0;i<sizeof(T);i++){
++            auto b=host_ptr(a+i);
++            if(!b){if(status)*status=Access::Abort;return 0;}
++            n|=U(*b)<<(8*i);
++        }
++        if(status)*status=Access::Ok;
++        return n;
++    }
++    template<class T> void write(U a,T value,Access *status) {
++        for(U i=0;i<sizeof(T);i++){
++            auto b=host_ptr_mut(a+i);
++            if(!b){if(status)*status=Access::Abort;return;}
++            *b=uint8_t(value>>(8*i));
++        }
++        if(status)*status=Access::Ok;
++    }
++    uint8_t read8(U a,Access*s)override{return read<uint8_t>(a,s);}
++    uint16_t read16(U a,Access*s)override{return read<uint16_t>(a,s);}
++    U read32(U a,Access*s)override{return read<U>(a,s);}
++    void write8(U a,uint8_t v,Access*s)override{write(a,v,s);}
++    void write16(U a,uint16_t v,Access*s)override{write(a,v,s);}
++    void write32(U a,U v,Access*s)override{write(a,v,s);}
++    void run() {
++        auto start=micros();
++        run_batch();
++        elapsed=micros()-start;
++    }
++    void run_batch() {
++        try {
++            auto cpu=std::make_unique<ARM>(*this);
++            cpu->set_arch_v7(true);
++            cpu->job_worker=true;
++            cpu->set_cpsr_raw(MODE_USR);
++            cpu->set_swi_hook([](U,ARM&,void *ctx){
++                static_cast<Lane*>(ctx)->fail(true);return true;
++            },this);
++            cpu->set_reg(4,team.q.fn);cpu->set_reg(5,team.q.arg);
++            cpu->set_reg(6,begin);cpu->set_reg(7,end);
++            cpu->set_reg(8,team.q.width);cpu->set_reg(10,low+1024);cpu->set_reg(13,top);
++            cpu->set_reg(15,team.q.loop);
++            auto jit=std::make_unique<Jit>();
++            if(!jit->ok()){fail(true);return;}
++            while(!team.stop){
++                jit->run(*cpu,32768);current=cpu->reg(15);
++                if(team.stop)return;
++                if(cpu->mode()!=MODE_USR){fail();return;}
++                if(cpu->reg(15)==team.q.done && cpu->reg(6)==end &&
++                    cpu->reg(13)==top){completed=true;return;}
++                if(std::chrono::steady_clock::now()>team.until){fail();return;}
++            }
++        } catch(...){fail(true);}
++    }
++};
++// No guest stores are published until every worker has stopped. Independent
++// items may write adjacent bytes in the same page. Conflicts retry serially.
++inline int execute(ARM &cpu,Request q){
++    Team team(cpu,q);
++    std::vector<std::unique_ptr<Lane>> lanes;
++    std::vector<std::thread> threads;
++    lanes.reserve(q.width);threads.reserve(q.width);
++    for(U i=0;i<q.width;++i){
++        U first=q.start+i;
++        U items=1+(q.count-i-1)/q.width;
++        lanes.emplace_back(new Lane(team,first,first+items*q.width,i));
++    }
++    try { for(auto &l:lanes) threads.emplace_back(&Lane::run,l.get()); }
++    catch(...) {team.stop=true;}
++    for(auto &t:threads)t.join();
++    if(threads.size()!=q.width)return 0;
++    for(U i=0;i<q.width;++i)stats.us[i]+=lanes[i]->elapsed;
++    for(auto &l:lanes)if(l->retry)return 0;
++    for(auto &l:lanes)if(!l->completed)return -1;
++    struct Output {
++        uint8_t *dst=nullptr;
++        std::array<uint8_t,4096> bytes;
++        std::array<bool,4096> changed{};
++    };
++    std::unordered_map<U,Output> out;
++    for(auto &l:lanes)for(auto &entry:l->pages){
++        auto &p=entry.second;
++        if(!p.dirty)continue;
++        auto &o=out[p.pa];
++        if(!o.dst){o.dst=p.original;std::memcpy(o.bytes.data(),p.original,4096);}
++        for(U i=0;i<4096;++i){
++            U va=entry.first+i;
++            if(va>=l->low && va<l->top)continue;
++            if(p.buf[i]==p.original[i])continue;
++            if(o.changed[i])return 0;
++            o.changed[i]=true;
++            o.bytes[i]=p.buf[i];
++        }
++    }
++    for(auto &kv:out){
++        auto &o=kv.second;
++        for(U i=0;i<4096;){
++            if(!o.changed[i]){++i;continue;}
++            U first=i;
++            while(i<4096&&o.changed[i])++i;
++            std::memcpy(o.dst+first,o.bytes.data()+first,i-first);
++            cpu.bus().jit_note_write_range(kv.first+first,i-first);
++        }
++    }
++    return int(q.count);
++}
++inline bool service(ARM &cpu){
++    if(cpu.mode()!=MODE_USR||!cpu.arch_v7()||cpu.reg(1)!=signature)return false;
++    if(getenv("A15_NO_JOBS")) { cpu.set_reg(0,0);cpu.set_cpsr_raw(cpu.cpsr()&~PSR_V);return true; }
++    U addr=cpu.reg(0);
++    static const U limit=std::min(4u,std::max(1u,std::thread::hardware_concurrency()/2));
++    int result=int(limit);
++    if(addr>=U(-9)){
++        U index=0-addr;
++        if(index==1)result=U(micros()/100);
++        else if(index<=5)result=U(stats.us[index-2]/100);
++        else if(index==6)result=stats.batches;
++        else if(index==7)result=stats.items;
++        else if(index==8)result=stats.fallback;
++        else result=stats.faults;
++    } else if(addr){
++        // A recognised but malformed call must not escape to the OS dispatcher.
++        auto reject=[&cpu](){
++            ++stats.faults;
++            cpu.set_reg(0,U(-1));
++            cpu.set_cpsr_raw(cpu.cpsr()&~PSR_V);
++            return true;
++        };
++        Request q{};
++        if((addr&3)||addr>0xffffff00u)return reject();
++        for(U i=0;i<sizeof q;i+=4){
++            U pa;
++            if(!cpu.try_user_phys(addr+i,false,pa))return reject();
++            auto p=cpu.bus().host_ram_span(pa,4);
++            if(!p)return reject();
++            std::memcpy(reinterpret_cast<uint8_t*>(&q)+i,p,4);
++        }
++        q.width=std::min({limit,q.width,q.count});
++        if(!q.width||q.count>0x1000000||uint64_t(q.start)+q.count+q.width>0x7fffffffu||
++           ((q.loop|q.done|q.fn)&3)||(q.stack&7)||(q.size&7)||
++           q.size<4096||q.size>1048576||uint64_t(q.stack)+uint64_t(q.size)*q.width>=0x100000000ull)return reject();
++        auto start=micros();
++        try {result=execute(cpu,q);} catch(...){result=0;}
++        if(result>0){++stats.batches;stats.items+=result;}
++        else if(result==0)++stats.fallback;
++        else ++stats.faults;
++        if(getenv("A15_JOBS_TRACE"))std::fprintf(stderr,"A15Jobs lanes=%u first=%u count=%u result=%d elapsed_us=%llu\n",q.width,q.start,q.count,result,(unsigned long long)(micros()-start));
++    }
++    cpu.set_reg(0,U(result));cpu.set_cpsr_raw(cpu.cpsr()&~PSR_V);return true;
++}
++}
