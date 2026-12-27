@@ -1,7 +1,8 @@
-# Copyright (c) RISC OS Technologies 2026. All rights reserved.
-# SPDX-License-Identifier: CDDL-1.0
+# Additions By Martin Eastwood
+# SPDX-License-Identifier: MIT
 A15Jobs/** -text
 basic/** -text
+native-titanium/ReadMe -text
 *.patch -text
 *.zip binary
 *.png binary

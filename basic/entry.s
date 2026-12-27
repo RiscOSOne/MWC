@@ -1,5 +1,5 @@
-@ Copyright (c) RISC OS Technologies 2026. All rights reserved.
-@ SPDX-License-Identifier: CDDL-1.0
+@ Additions By Martin Eastwood
+@ SPDX-License-Identifier: MIT
 .syntax unified
 .arch armv7-a
 .arm
@@ -8,7 +8,7 @@ call:
  movw r1,#0x354a
  movt r1,#0x4131
  svc #0x7b13f
- movvs r0,#0
+ subsvs r0,r0,r0 @ Return zero with V clear when the host service is absent
  bx lr
 loop:
  mov r0,r5

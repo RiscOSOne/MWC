@@ -4,7 +4,7 @@
      // state. Always walks as privileged: the hook runs before the SWI
      // exception, often still in USR, but SpriteExtend would run in SVC.
      bool try_data_slice(uint32_t va, bool write, uint32_t &pa);
-+    // Copyright (c) RISC OS Technologies 2026. All rights reserved.
++    // Additions By Martin Eastwood
 +    bool job_worker = false;
 +    bool try_job_fetch(uint32_t va, uint32_t &pa);
      bool try_user_phys(uint32_t va, bool write, uint32_t &pa);
@@ -25,7 +25,7 @@
      return bus_.jit_direct_ram(pa & ~3u, write) == Bus::DirectRam::Slice;
  }
  
-+// Copyright (c) RISC OS Technologies 2026. All rights reserved.
++// Additions By Martin Eastwood
 +bool ARM::try_job_fetch(uint32_t va, uint32_t &pa)
 +{
 +    if (!try_user_phys(va, false, pa)) return false;
@@ -39,19 +39,16 @@
  bool ARM::try_user_phys(uint32_t va, bool write, uint32_t &pa)
  {
      if (!arch_v7_ || mode() != MODE_USR || va < 4096 ||
-@@ -3638,6 +3649,11 @@
- 
- void ARM::op_swi(uint32_t insn)
- {
+@@ -3642,4 +3653,8 @@
+     guest_swi_ = false;
 +    if (job_worker) {
-+        guest_swi_ = false;
 +        if (swi_hook_) swi_hook_(insn & 0xffffff, *this, swi_ctx_);
 +        return;
 +    }
-     // Copyright (c) RISC OS Technologies 2026. All rights reserved.
-     guest_swi_ = false;
      const uint32_t graphics_swi=(insn&0x00ffffffu)&~0x20000u;
-@@ -4150,7 +4166,7 @@
+     // Colour selection changes the state for future paths. Each queued
+     // operation already owns its colour and geometry. Actual framebuffer
+@@ -4150,7 +4165,7 @@
      static const bool swi_hist = getenv("CoreV7_SWIHIST") != nullptr;
      if (swi_hist) {   // which SWIs dominate (find a busy-wait's poll)
          static std::unordered_map<uint32_t, uint64_t> hist;
@@ -60,7 +57,7 @@
          hist[(insn & 0x00ffffff) & ~0x20000u]++;
          if ((++total % 2000000) == 0) {
              std::vector<std::pair<uint32_t, uint64_t>> v(hist.begin(), hist.end());
-@@ -6434,8 +6450,8 @@
+@@ -6434,8 +6449,8 @@
  {
      static const bool on = getenv("CoreV5TE_UNDEFTRACE") != nullptr;
      if (on) {
@@ -101,15 +98,13 @@
  
 --- a/Source/core/arm/neon.cpp
 +++ b/Source/core/arm/neon.cpp
-@@ -29,7 +29,7 @@
+@@ -29,5 +29,5 @@
  namespace corev5te {
  
  // Bridge to the current CPU (single CPU, emulator thread); set on entry.
 -static ARM* A;
 +static thread_local ARM* A;
  
- // Copyright (c) RISC OS Technologies 2026. All rights reserved.
- // SPDX-License-Identifier: CDDL-1.0
 --- a/tools/viewer.mm
 +++ b/tools/viewer.mm
 @@ -21,6 +21,7 @@
@@ -168,8 +163,8 @@
 --- /dev/null
 +++ b/Source/core/a15_jobs.h
 @@ -0,0 +1,259 @@
-+// Copyright (c) RISC OS Technologies 2026. All rights reserved.
-+// SPDX-License-Identifier: CDDL-1.0
++// Additions By Martin Eastwood
++// SPDX-License-Identifier: MIT
 +#pragma once
 +#include "arm/arm.h"
 +#include "arm/vfp.h"

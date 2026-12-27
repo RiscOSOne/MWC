@@ -1,6 +1,6 @@
 #!/bin/sh
-# Copyright (c) RISC OS Technologies 2026. All rights reserved.
-# SPDX-License-Identifier: CDDL-1.0
+# Additions By Martin Eastwood
+# SPDX-License-Identifier: MIT
 set -eu
 cd "$(dirname "$0")/.."
 dest=${1:-A15Jobs}

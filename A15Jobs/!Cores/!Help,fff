@@ -1,5 +1,5 @@
-Copyright (c) RISC OS Technologies 2026. All rights reserved.
-A15Emulate extension under CDDL-1.0. Original !Cores by Andrew Youll, MIT.
+Additions By Martin Eastwood
+Original !Cores by Andrew Youll. MIT licence (see LICENSE).
 
 Open !Cores and RunBASIC in the A15Jobs folder. Resources shows the time
 each worker spends in batches as a share of real elapsed time, including

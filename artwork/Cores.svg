@@ -1,4 +1,4 @@
-<!-- Copyright (c) RISC OS Technologies 2026. All rights reserved. CDDL-1.0 -->
+<!-- Additions By Martin Eastwood. MIT. -->
 <svg xmlns="http://www.w3.org/2000/svg" width="680" height="680" viewBox="0 0 34 34">
 <defs>
 <linearGradient id="metal" x2="0%" y2="100%"><stop stop-color="#fff"/><stop offset=".5" stop-color="#becddf"/><stop offset="1" stop-color="#657994"/></linearGradient>

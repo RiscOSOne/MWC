@@ -1,5 +1,5 @@
-/* Copyright (c) RISC OS Technologies 2026. All rights reserved. */
-/* A15 extensions under CDDL-1.0. Original MIT terms in LICENSE. */
+/* Additions By Martin Eastwood */
+/* SPDX-License-Identifier: MIT */
 /* Copyright (c) 2026 Andrew Youll. MIT licence (see LICENSE). */
 /* MWCJobs: see h.mwcjobs. Any C compiler for RISC OS; no assembler needed. */
 #include <stdlib.h>

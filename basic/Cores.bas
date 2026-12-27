@@ -1,5 +1,5 @@
-REM Copyright (c) RISC OS Technologies 2026. All rights reserved.
-REM CDDL-1.0 A15 extension. Original MIT code by Andrew Youll.
+REM Additions By Martin Eastwood
+REM SPDX-License-Identifier: MIT
 REM !Cores 0.6.3: a system monitor for multicore RISC OS with MWC. It looks
 REM like RISC OS (grey window, bevelled groups, white wells, Homerton) and
 REM works like the Linux System Monitor and RISC3D's stats panel.
@@ -77,7 +77,7 @@ open%=FALSE : quit%=FALSE
 DIM a15code% 24
 P%=a15code%
 [OPT 0
-EQUD &E303154A:EQUD &E3441131:EQUD &EF07B13F:EQUD &63A00000:EQUD &E12FFF1E
+EQUD &E303154A:EQUD &E3441131:EQUD &EF07B13F:EQUD &60500000:EQUD &E12FFF1E
 ]
 SYS "OS_SynchroniseCodeAreas",1,a15code%,P%-4
 PROCopen
@@ -149,7 +149,7 @@ b%!40=0 : b%!44=-272 : b%!48=704 : b%!52=0
 b%!56=&119 : b%!60=0 : b%!64=1 : b%!68=0
 b%!72=ab% : b%!76=-1 : b%!80=16 : b%!84=10
 RESTORE +0
-DATA Name,"!Cores",Purpose,"A15 jobs and memory",Author,"Andrew Youll / RISC OS Technologies",Licence,"MIT + CDDL",Version,"0.6.3 A15"
+DATA Name,"!Cores",Purpose,"A15 jobs and memory",Author,"Andrew Youll / Martin Eastwood",Licence,"MIT",Version,"0.6.3 A15"
 FOR i%=0 TO 4
   READ l$,v$ : IF i%=2 THEN v$=c$+" 2026 "+v$
   y%=-12-i%*52 : p%=b%+88+i%*64

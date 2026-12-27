@@ -1,5 +1,5 @@
-REM Copyright (c) RISC OS Technologies 2026. All rights reserved.
-REM CDDL-1.0 timing and result checks. Original code MIT.
+REM Additions By Martin Eastwood
+REM SPDX-License-Identifier: MIT
 REM MWC Mandelbrot: the same picture on one worker core, then on all of them.
 REM Click in the window to do it again; close it to quit.
 REM Copyright (c) 2026 Andrew Youll. MIT licence (see LICENSE).

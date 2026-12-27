@@ -1,6 +1,7 @@
-# Copyright (c) RISC OS Technologies 2026. All rights reserved.
-# SPDX-License-Identifier: CDDL-1.0
+# Additions By Martin Eastwood
+# SPDX-License-Identifier: MIT
 """Build and verify a RISC OS ZIP from the tracked HostFS-format files."""
+from argparse import ArgumentParser
 import hashlib
 from pathlib import Path
 import re
@@ -9,7 +10,10 @@ import subprocess
 from zipfile import ZIP_DEFLATED, ZipFile, ZipInfo
 
 root = Path(__file__).resolve().parents[1]
-archive = root / "downloads" / "A15Jobs.zip"
+parser = ArgumentParser(description=__doc__)
+parser.add_argument("--titanium-module", type=Path, help="Package a native Titanium MWC module")
+args = parser.parse_args()
+archive = root / "downloads" / ("MWCTitanium.zip" if args.titanium_module else "A15Jobs.zip")
 archive.parent.mkdir(exist_ok=True)
 tracked = subprocess.check_output(["git", "ls-files", "-z", "A15Jobs"], cwd=root)
 files = {}
@@ -27,6 +31,10 @@ for name in tracked.decode().strip("\0").split("\0"):
     files[leaf] = (kind, path.read_bytes())
 if "A15Jobs/!Cores/!RunImage" not in files:
     raise ValueError("Run from a checkout containing A15Jobs")
+if args.titanium_module:
+    files = {f"MWCTitanium/{name}": entry for name, entry in files.items()}
+    files["MWCTitanium/MWC-Ti"] = (0xffa, args.titanium_module.read_bytes())
+    files["MWCTitanium/ReadMe"] = (0xfff, (root / "native-titanium" / "ReadMe").read_bytes())
 stamp = (1798243200 + 2208988800) * 100
 with ZipFile(archive, "w") as z:
     for name, (kind, data) in sorted(files.items()):

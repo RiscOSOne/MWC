@@ -1,5 +1,5 @@
-/* Copyright (c) RISC OS Technologies 2026. All rights reserved. */
-/* A15 extensions under CDDL-1.0. Original MIT terms in LICENSE. */
+/* Additions By Martin Eastwood */
+/* SPDX-License-Identifier: MIT */
 /* Copyright (c) 2026 Andrew Youll. MIT licence (see LICENSE). */
 /* MWC Mandelbrot in C: the same picture on one worker core, then on all of
    them, in a window. Click in it to do it again; close it to quit.
