@@ -533,7 +533,9 @@
         .equ EX_L1N,     456              @ ... times done
         .equ EX_L1MAX,   460              @ ... the longest (us)
         .equ EX_L1BAD,   464              @ ... times a worker didn't answer
-        .equ EX_END,     468              @ (the first word not used)
+        .equ EX_TI_WUGEN,468
+        .equ EX_TI_PRCM, 472
+        .equ EX_END,     476              @ (the first word not used)
         .equ EX_PHMODE,  44               @ (b107) 1: narrowed page-move holds (MWC$PageHold "narrow" at load); 0: every worker
         .equ MW_SIZE,    6144             @ (an ARM immediate; b109: the patch list)
 @ (b112) Layout checks: the blocks' fields stay inside them.
@@ -718,6 +720,7 @@
         .equ D2_LLLO,    424              @ ... counter,
         .equ D2_LLHI,    428
         .equ D2_LLWHO,   432              @ ... the thread (WHO)
+        .equ D2_TI_WUGEN,456
         .equ D2_SHIFT,   9
         .equ D2_SIZE,    512              @ 1 << D2_SHIFT: pop and sc_push find a core's D2 with it
         .if     (1 << D2_SHIFT) != D2_SIZE
@@ -795,7 +798,7 @@
         .equ TK_STALE,   64     @ (b107) a slot change seen while its &8000 wasn't mapped: unchecked
         .equ TK_SIZE,    68
 @ (b112) Layout checks: each block's last field inside it.
-        .if     (D2_LLWHO + 24) > D2_SIZE
+        .if     (D2_TI_WUGEN + 4) > D2_SIZE
         .error  "D2 fields run past D2_SIZE"
         .endif
         .if     (T_PRIO + 4) > T_SIZE
@@ -1178,7 +1181,11 @@ mod_init:
         push    {r7-r12, lr}              @ r12 = the private word pointer
         @ SMP module? We don't run beside it.
         mov     r0, #18
+        .ifdef  PLAT_TI
+        adrl    r1, str_smp
+        .else
         adr     r1, str_smp
+        .endif
         swi     XOS_Module
         adrlvc  r0, e_smp
         bvc     init_err
@@ -2627,6 +2634,9 @@ build_block:
         movt    r1, #(SWIBASE >> 16)
         str     r1, [r8, #D2_SWIBASE]
         .ifdef PLAT_TI
+        add     r1, r11, #MW_EXT
+        ldr     r1, [r1, #EX_TI_WUGEN]
+        str     r1, [r8, #D2_TI_WUGEN]
         mov     r1, #TI_TIMER_PPI
         str     r1, [r8, #D2_TIMERDEV]
         mov     r1, #TI_SGI
@@ -8120,6 +8130,10 @@ swi_counter:
 @ =========================================================================
 @ Service calls
 mod_service:
+        .ifdef  PLAT_TI
+        teq     r1, #0x45                 @ Service_PreReset
+        beq     ti_prereset
+        .endif
         .ifdef  PLAT_A9
         teq     r1, #0x45                 @ (b72) PreReset: stop the workers
         beq     s_prereset
@@ -12157,7 +12171,13 @@ sched_idle:
         ldr     r1, [r10, #SC_PUSHES]     @ look at the queue once whatever we
         mvn     r1, r1                    @ saw last time: we may have taken
         str     r1, [r12, #D2_SEENP]      @ one thread and left ours queued
-1:      ldr     r1, [r10, #SC_MOVETO]     @ a newer MWC wants this core
+1:
+        .ifdef  PLAT_TI
+        ldr     r1, [r10, #SC_RSTPARK]
+        cmp     r1, #0
+        bne     ti_reset_park
+        .endif
+        ldr     r1, [r10, #SC_MOVETO]     @ a newer MWC wants this core
         cmp     r1, #0
         bne     rehome
         ldr     r1, [r10, #SC_NDLLO]      @ a futex deadline passed?
@@ -14379,6 +14399,13 @@ v_irq:  cpsid   f                         @ (0.45)
         ldr     r1, [r1, #SC_RSTPARK]
         cmp     r1, #0
         bne     a9_resetpark
+        .else
+        .ifdef  PLAT_TI
+        ldr     r1, [r12, #D2_SCHED]
+        ldr     r1, [r1, #SC_RSTPARK]
+        cmp     r1, #0
+        bne     ti_reset_park
+        .endif
         .endif
         bl      l1_answer                 @ (b120) core 0 wants our L1 cleaned?
         ldr     r3, [r12, #D2_CUR]        @ (b109) a hold (pages moving, a
@@ -14449,6 +14476,13 @@ tick:   mov     r1, #0
         ldr     r3, [r3, #SC_RSTPARK]
         cmp     r3, #0
         bne     a9_resetpark
+        .else
+        .ifdef  PLAT_TI
+        ldr     r3, [r12, #D2_SCHED]
+        ldr     r3, [r3, #SC_RSTPARK]
+        cmp     r3, #0
+        bne     ti_reset_park
+        .endif
         .endif
         ldr     r3, [r12, #D2_CUR]
         cmp     r3, #0

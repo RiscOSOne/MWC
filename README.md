@@ -2,6 +2,8 @@
 <!-- SPDX-License-Identifier: MIT -->
 # MWCJobs for A15Emulate and Titanium
 
+> **Experimental warm-reset branch.** The download still contains the cold-tested module from main. Build the native source on this branch to test reset cleanup. In TitaniumEmu on RISC OS 5.31, the boot registers cleared but core 1 stayed parked and restart timed out. This change has yet to run on physical hardware.
+
 Run independent ARM jobs on up to four Mac worker threads from BBC BASIC or 32-bit C under RISC OS 5. The included **!Cores** monitor shows worker activity, completed items, serial retries and failed batches.
 
 **[Download A15Jobs.zip for RISC OS](https://github.com/RiscOSOne/MWC/raw/refs/heads/main/downloads/A15Jobs.zip)** · [Guest instructions](A15Jobs/ReadMe%2Cfff) · [C interface](A15Jobs/h/mwcjobs)

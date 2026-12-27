@@ -5,6 +5,8 @@
 @ or doorbell device, but still owns the distributor and core 0's IRQs.
         .equ TI_GICD, 0x48211000
         .equ TI_WUGEN, 0x48281000
+        .equ TI_PRCM_CPU1, 0x48243000
+        .equ TI_CPU1_RSTCTRL, 0x810
         .equ TI_SGI, 1
         .equ TI_TIMER_PPI, 27             @ per-core virtual timer
         .equ TI_AUX_STATUS, 0x800
@@ -89,19 +91,32 @@ ti_platform:
         tst     r0, #0x40                @ ACTLR.SMP
         adrleq  r0, e_ti_coherency
         beq     .Lti_reject
-        CLRV
-        pop     {pc}
-
-@ Map MPU_WUGEN and reject a previously released core before allocating
-@ bootstrap RAM. On success, r0 is the MPU_WUGEN logical address.
-ti_prepare_core:
-        push    {lr}
+        @ Prepare both mappings before any core has been released.
         mov     r0, #13
         movw    r1, #(TI_WUGEN & 0xffff)
         movt    r1, #(TI_WUGEN >> 16)
         mov     r2, #0x1000
         swi     0x20068
         popvs   {pc}
+        add     r0, r11, #MW_EXT
+        str     r3, [r0, #EX_TI_WUGEN]
+        mov     r0, #13
+        movw    r1, #(TI_PRCM_CPU1 & 0xffff)
+        movt    r1, #(TI_PRCM_CPU1 >> 16)
+        mov     r2, #0x1000
+        swi     0x20068
+        popvs   {pc}
+        add     r0, r11, #MW_EXT
+        str     r3, [r0, #EX_TI_PRCM]
+        CLRV
+        pop     {pc}
+
+@ Reject a previously released core before allocating bootstrap RAM.
+@ On success, r0 is the MPU_WUGEN logical address.
+ti_prepare_core:
+        push    {lr}
+        add     r0, r11, #MW_EXT
+        ldr     r3, [r0, #EX_TI_WUGEN]
         ldr     r0, [r3, #TI_AUX_STATUS]
         tst     r0, #0xf0
         adrlne  r0, e_ti_busy
@@ -120,6 +135,62 @@ ti_start_core:
         sev
         CLRV
         bx      lr
+
+@ Service_PreReset: only reset our own worker, after it has written back its
+@ cache and cleared the ROM release bit. See TI SPRUHZ6L tables 4-43 and 4-79.
+ti_prereset:
+        push    {r0-r12, lr}
+        ldr     r11, [r12]
+        cmp     r11, #0
+        beq     .Lti_reset_done
+        ldr     r10, [r11, #MW_SC]
+        cmp     r10, #0
+        beq     .Lti_reset_done
+        add     r3, r11, #MW_EXT
+        ldr     r8, [r3, #EX_TI_WUGEN]
+        ldr     r9, [r3, #EX_TI_PRCM]
+        ldr     r7, [r8, #TI_AUX_STATUS]
+        and     r0, r7, #0xf0
+        cmp     r0, #TI_AUX_GP_RELEASE
+        bne     .Lti_reset_done
+        mov     r0, #1
+        str     r0, [r10, #SC_RSTPARK]
+        dsb     sy
+        sev
+        ldr     r0, [r11, #MW_DB]
+        mov     r1, #2
+        DBRING
+        RDCNT   r4, r5
+        ldr     r6, [r11, #MW_TPMS]
+        mov     r0, #100
+        mul     r6, r6, r0
+.Lti_park_wait:
+        ldr     r0, [r8, #TI_AUX_STATUS]
+        tst     r0, #TI_AUX_GP_RELEASE
+        beq     .Lti_parked
+        RDCNT   r0, r1
+        sub     r0, r0, r4
+        cmp     r0, r6
+        blo     .Lti_park_wait
+        b       .Lti_reset_done
+.Lti_parked:
+        mov     r0, #1
+        str     r0, [r9, #TI_CPU1_RSTCTRL]
+        dsb     sy
+        ldr     r0, [r9, #TI_CPU1_RSTCTRL]
+        tst     r0, #1
+        beq     .Lti_reset_unavailable
+        mov     r0, #0
+        str     r0, [r8, #TI_AUX_ENTRY]
+        dsb     sy
+        str     r0, [r9, #TI_CPU1_RSTCTRL] @ let the ROM park core 1 again
+        dsb     sy
+        b       .Lti_reset_done
+.Lti_reset_unavailable:
+        str     r7, [r8, #TI_AUX_STATUS]  @ keep the busy guard if reset was unavailable
+        dsb     sy
+.Lti_reset_done:
+        pop     {r0-r12, pc}
         .endm
 
         .macro TI_WORKER_CODE
@@ -169,4 +240,30 @@ ti_worker_eoi:
         str     r4, [r3, #0x10]
         dsb     sy
         bx      lr
+
+@ Core 1's last writes before the reboot. The WUGEN acknowledgement is
+@ visible to core 0 even after this core has left the coherent domain.
+ti_reset_park:
+        cpsid   aif
+        ldr     r8, [r12, #D2_TI_WUGEN]
+        mov     r0, #0
+        TMRCTL  r0
+        isb
+        bl      l1_clean
+        mrc     p15, 0, r0, c1, c0, 0
+        bic     r0, r0, #4
+        mcr     p15, 0, r0, c1, c0, 0
+        isb
+        dsb     sy
+        mrc     p15, 0, r0, c1, c0, 1
+        bic     r0, r0, #0x40
+        mcr     p15, 0, r0, c1, c0, 1
+        isb
+        dsb     sy
+        ldr     r0, [r8, #TI_AUX_STATUS]
+        bic     r0, r0, #TI_AUX_GP_RELEASE
+        str     r0, [r8, #TI_AUX_STATUS]
+        dsb     sy
+1:      wfi
+        b       1b
         .endm
