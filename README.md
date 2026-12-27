@@ -60,4 +60,4 @@ The following checks ran on 26 December 2026. These are standalone test runs, se
 
 ## Credits and licences
 
-Original MWCJobs and !Cores by Andrew Youll, copyright 2026, under the [MIT licence](LICENSE-MIT). A15 extensions and new material copyright RISC OS Technologies 2026 under [CDDL 1.0](LICENSE-CDDL). The guest package includes both licences.
+Original MWCJobs and !Cores by Andrew Youll, copyright 2026, under the [MIT licence](LICENSE-MIT). A15 extensions and new material Additions by Martin Eastwood. The guest package includes both licences.
