@@ -10,13 +10,15 @@ Run independent ARM jobs on up to four Mac worker threads from BBC BASIC or 32-b
 
 The A15Emulate package runs up to four workers on the Mac. The separate Titanium package runs a native worker on the second Cortex-A15 of the [Elesar Titanium motherboard](https://shop.elesar.co.uk/image/data/brief-ti22.pdf).
 
-The Titanium package includes the native MWC module. [Titanium download](downloads/MWCTitanium.zip) · [Setup and build instructions](native-titanium)
+**[Download MWCTitanium.zip](https://github.com/RiscOSOne/MWC/raw/refs/heads/main/downloads/MWCTitanium.zip)** · [Load MWC-Power and restart with `*MWCReset`](native-titanium)
+
+The ZIP includes the tested MWC-Power module, BBC BASIC and DDE C demos, and their source. Extract it into a fresh directory to avoid mixing it with the earlier MWC-Ti build. The test ROM is separate.
 
 ## Real Titanium Test Results
 
 ### TiPCIFix 0.20 — 10/10 warm resets passed
 
-On 28 December 2026, a physical dual-core Elesar Titanium completed **10 consecutive `*MWCReset` warm resets** without freezing. The board ran RISC OS 5.49 (22 Nov 2026) with the softloaded `Ti549G20` ROM (TiPCIFix 0.20, CRC `&0F5C`) and MWC-Power build 121, level 17. The [Titanium download](downloads/MWCTitanium.zip) above is an earlier build.
+On 28 December 2026, a physical dual-core Elesar Titanium completed **10 consecutive `*MWCReset` warm resets** without freezing. The board ran RISC OS 5.49 (22 Nov 2026) with the softloaded `Ti549G20` ROM (TiPCIFix 0.20, CRC `&0F5C`) and MWC-Power build 121, level 17.
 
 RISC OS ran on core 0. After each reset, `MWC_ReadStats` showed core 1's completed job count rising from zero to two after BBC BASIC and to four after DDE C. Core 1 finished **40 jobs with no kills or faults**. The totals exclude the preparatory stock reset and the initial SoftLoad checks.
 

@@ -11,14 +11,19 @@ from zipfile import ZIP_DEFLATED, ZipFile, ZipInfo
 
 root = Path(__file__).resolve().parents[1]
 parser = ArgumentParser(description=__doc__)
-parser.add_argument("--titanium-module", type=Path, help="Package a native Titanium MWC module")
+parser.add_argument("--titanium-module", type=Path, help="Package the physical Titanium MWC-Power module")
 args = parser.parse_args()
 archive = root / "downloads" / ("MWCTitanium.zip" if args.titanium_module else "A15Jobs.zip")
 archive.parent.mkdir(exist_ok=True)
-tracked = subprocess.check_output(["git", "ls-files", "-z", "A15Jobs"], cwd=root)
+paths = ["A15Jobs"]
+if args.titanium_module:
+    paths.extend(["basic", "native-titanium", "tools/basic.sh", "tools/package.py"])
+tracked = subprocess.check_output(["git", "ls-files", "-z", *paths], cwd=root)
 files = {}
 for name in tracked.decode().strip("\0").split("\0"):
     if not name:
+        continue
+    if name == "native-titanium/.gitignore":
         continue
     path = root / name
     if path.is_symlink() or not path.is_file():
@@ -33,12 +38,23 @@ if "A15Jobs/!Cores/!RunImage" not in files:
     raise ValueError("Run from a checkout containing A15Jobs")
 if args.titanium_module:
     files = {f"MWCTitanium/{name}": entry for name, entry in files.items()}
-    files["MWCTitanium/MWC-Ti"] = (0xffa, args.titanium_module.read_bytes())
-    files["MWCTitanium/ReadMe"] = (0xfff, (root / "native-titanium" / "ReadMe").read_bytes())
-stamp = (1798243200 + 2208988800) * 100
+    module = args.titanium_module.read_bytes()
+    if not all(marker in module for marker in
+               (b"MWCReset\0", b"MWC$TiTrial\0", b"Titanium CPU1 power test")):
+        parser.error("Expected the hardware MWC-Power build with *MWCReset")
+    files["MWCTitanium/MWC-Power"] = (0xffa, module)
+    readme = files["MWCTitanium/native-titanium/ReadMe"][1].replace(b"\n", b"\r")
+    # The standalone A15Jobs ReadMe describes the Mac host service.
+    for leaf in ("ReadMe", "A15Jobs/ReadMe"):
+        files["MWCTitanium/" + leaf] = (0xfff, readme)
+    for leaf in ("RunBASIC", "RunC", "MandelB", "MandelC", "MWCJobs"):
+        if "MWCTitanium/A15Jobs/" + leaf not in files:
+            raise ValueError("Missing Titanium demo file " + leaf)
+day = 28 if args.titanium_module else 26
+stamp = (1798243200 + (day - 26) * 86400 + 2208988800) * 100
 with ZipFile(archive, "w") as z:
     for name, (kind, data) in sorted(files.items()):
-        entry = ZipInfo(name, (2026, 12, 26, 0, 0, 0))
+        entry = ZipInfo(name, (2026, 12, day, 0, 0, 0))
         entry.create_system = 13
         entry.compress_type = ZIP_DEFLATED
         entry.external_attr = 0x20

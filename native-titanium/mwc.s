@@ -11,6 +11,33 @@
 @ SPDX-License-Identifier: MIT
         .syntax unified
         .ifdef PLAT_TI
+        .ifdef TI_POWER
+        .equ TI_SHUTDOWN, 1
+        .equ TI_REQUIRE_BOX, 1           @ test interlock until validated
+        .equ EX_TI_ACTIVE, 472           @ shared with EX_TI_SLOT in TI_WARM only
+        .equ EX_TI_C1, 476
+        .equ TI_C1_CTRL, 0x800
+        .equ TI_C1_STAT, 0x804
+        .equ TI_C1_CLK, 0xa00
+        .endif
+        .ifdef TI_GLOBAL
+        .equ TI_SHUTDOWN, 1
+        .equ TI_REQUIRE_BOX, 1
+        .equ EX_TI_PRM, 476
+        .endif
+        .ifdef TI_EMU
+        .equ TI_REQUIRE_BOX, 1
+        .equ TI_SHUTDOWN, 1
+        .endif
+        .ifdef TI_WARM
+        .equ TI_SHUTDOWN, 1
+        .equ WH_TI_PARK, 40
+        .equ WH_TI_WUGEN, 44
+        .equ WH_TI_SLOT, 48
+        .equ D1_TI_RESTORE, 80
+        .equ D2_TI_SLOT, 460
+        .equ D2_TI_TTBR, 456
+        .endif
         .include "titanium.inc"
         .equ DOORBELL_WFI, 1
         .endif
@@ -533,7 +560,9 @@
         .equ EX_L1N,     456              @ ... times done
         .equ EX_L1MAX,   460              @ ... the longest (us)
         .equ EX_L1BAD,   464              @ ... times a worker didn't answer
-        .equ EX_END,     468              @ (the first word not used)
+        .equ EX_TI_WUGEN,468
+        .equ EX_TI_SLOT, 472
+        .equ EX_END,     480              @ (the first word not used)
         .equ EX_PHMODE,  44               @ (b107) 1: narrowed page-move holds (MWC$PageHold "narrow" at load); 0: every worker
         .equ MW_SIZE,    6144             @ (an ARM immediate; b109: the patch list)
 @ (b112) Layout checks: the blocks' fields stay inside them.
@@ -954,6 +983,14 @@ mod_swinames:
         .byte   0
         .balign 4
 mod_cmds:
+        .ifdef TI_POWER
+        .asciz  "MWCReset"
+        .balign 4
+        .word   ti_reset_command - mod_base
+        .word   0
+        .word   ti_reset_syntax - mod_base
+        .word   ti_reset_help - mod_base
+        .endif
         .asciz  "MWCInfo"
         .balign 4
         .word   cmd_info - mod_base
@@ -1178,7 +1215,11 @@ mod_init:
         push    {r7-r12, lr}              @ r12 = the private word pointer
         @ SMP module? We don't run beside it.
         mov     r0, #18
+        .ifdef  TI_SHUTDOWN
+        adrl    r1, str_smp
+        .else
         adr     r1, str_smp
+        .endif
         swi     XOS_Module
         adrlvc  r0, e_smp
         bvc     init_err
@@ -2317,8 +2358,29 @@ find_workers:
         ldr     r1, [r11, #MW_NW]
         cmp     r0, r1
         bne     7f
+        .ifdef TI_REQUIRE_BOX
+        b       7f                      @ never adopt another resident worker
+        .endif
+        .ifdef TI_WARM
+        @ An earlier non-parking worker also has build number 121.
+        ldr     r0, [r4, #WH_TI_PARK]
+        movw    r1, #0x4954
+        movt    r1, #0x3350              @ TIP3
+        cmp     r0, r1
+        bne     7f
+        ldr     r0, [r4, #WH_TI_WUGEN]
+        cmp     r0, #0
+        beq     7f
+        add     r1, r11, #MW_EXT
+        str     r0, [r1, #EX_TI_WUGEN]
+        ldr     r0, [r4, #WH_TI_SLOT]
+        str     r0, [r1, #EX_TI_SLOT]
+        .endif
         ldr     r0, [r4, #WH_BUILD]
         cmp     r0, #BUILD
+        .ifdef TI_WARM
+        bne     7f
+        .endif
         beq     6f
         cmp     r0, #2                    @ build 2 on can move to a new block
         blo     7f
@@ -2697,7 +2759,11 @@ start_cores:
         @ bootstrap memory
         ldr     r12, [r11, #MW_SWIRAMA]
         orr     r12, r12, #0x20000
+        .ifdef TI_WARM
+        mov     r0, #18432                @ additional L2 for the parking page
+        .else
         mov     r0, #17408
+        .endif
         mov     r1, #16384
         mov     r2, #0
         swi     XOS_CallASWIR12
@@ -2756,6 +2822,54 @@ start_cores:
         ldr     r0, [r11, #MW_L1PT]       @ stage 2's megabyte as the OS maps it
         ldr     r0, [r0, r5, lsl #2]
         str     r0, [r6, r5, lsl #2]
+        .ifdef TI_WARM
+        movw    r0, #0x4954
+        movt    r0, #0x3350
+        str     r0, [r10, #WH_TI_PARK]
+        ldr     r0, [sp, #44]
+        str     r0, [r10, #WH_TI_WUGEN]
+        @ The switch itself is at the far end of the worker image.
+        ldr     r0, [r11, #MW_SC]
+        sub     r0, r0, #1
+        cmp     r5, r0, lsr #20
+        bne     86f
+        @ Keep one private translation table until reset. Span the worker
+        @ code and add only one identity-mapped page at the top of RAM.
+        movw    r0, #0xfff
+        cmp     r5, r0
+        beq     86f
+        ldr     r1, [sp, #8]
+        cmp     r0, r1, lsr #20
+        beq     86f
+        ldr     r1, [sp, #12]
+        cmp     r0, r1, lsr #20
+        beq     86f
+        ldr     r1, [sp, #4]
+        add     r2, r1, #17408
+        orr     r2, r2, #1
+        str     r2, [r6, r0, lsl #2]
+        add     r2, r6, #17408
+        mov     r3, #0
+        mov     r0, #0
+.Lti_zero:
+        str     r0, [r2, r3, lsl #2]
+        add     r3, r3, #1
+        cmp     r3, #255
+        blo     .Lti_zero
+        movw    r0, #0xf452
+        movt    r0, #0xffff
+        str     r0, [r2, #1020]
+        ldr     r2, [r11, #MW_OSTTBR]
+        and     r2, r2, #0x7f
+        orr     r1, r1, r2
+        add     r2, r10, #WH_D2
+        ldr     r2, [r2, #4]
+        str     r1, [r2, #D2_TI_TTBR]
+        add     r0, r11, #MW_EXT
+        ldr     r0, [r0, #EX_TI_SLOT]
+        str     r0, [r2, #D2_TI_SLOT]
+        str     r0, [r10, #WH_TI_SLOT]
+        .endif
         @ stage 1 code and data
         ldr     r6, [sp, #8]
         adrl    r1, s1_start
@@ -2801,6 +2915,14 @@ start_cores:
         add     r1, r10, #WH_D2
         ldr     r0, [r1, r7, lsl #2]
         str     r0, [r6, #D1_D2]
+        .ifdef TI_WARM
+        ldr     r1, [sp, #44]
+        ldr     r1, [r1, #TI_AUX_STATUS]
+        tst     r1, #0xf0
+        movne   r1, #1
+        moveq   r1, #0
+        str     r1, [r6, #D1_TI_RESTORE]
+        .endif
         dsb
         mov     r0, r7
         ldr     r1, [sp, #12]
@@ -2847,7 +2969,15 @@ start_cores:
         ldr     r0, [r11, #MW_NW]
         cmp     r7, r0
         bls     6b
+        .ifdef TI_WARM
+        @ The private translation table remains with this worker.
+        ldr     r12, [r11, #MW_SWIRAMF]
+        orr     r12, r12, #0x20000
+        ldr     r0, [sp, #8]
+        swi     XOS_CallASWIR12
+        .else
         bl      free_boot
+        .endif
         @ MWC$Workers: a reload finds the running cores again
         mov     r0, r10
         add     r1, r11, #MW_BUF
@@ -3141,6 +3271,13 @@ mod_final:
         ldr     r11, [r12]
         cmp     r11, #0
         beq     9f
+        .ifdef TI_REQUIRE_BOX
+        @ Keep the reset service installed for the lifetime of core 1.
+        ldr     r0, [r11, #MW_SC]
+        cmp     r0, #0
+        adrlne  r0, e_inuse
+        bne     8f
+        .endif
         @ (b118) every reason to refuse comes first, before anything is
         @ undone: a refused RMKill or RMLoad used to leave the clock cap off
         @ with the threads still running.
@@ -7016,6 +7153,16 @@ mod_swi:
         beq     2f
         mov     r10, r11
         mov     r11, r12
+        .ifdef TI_POWER
+        @ Do not start new work or wait for a stopped scheduler after
+        @ an aborted reset. Keep the statistics available for diagnosis.
+        add     lr, r11, #MW_EXT
+        ldr     lr, [lr, #EX_TI_ACTIVE]
+        cmp     lr, #1
+        cmpne   r10, #15                @ ReadStats
+        adrlne  r0, e_ti_stopping
+        bne     2f
+        .endif
         cmp     r10, #29                  @ (b117: SetPriority)
         bhs     1f
         adr     r12, swi_table
@@ -8120,6 +8267,10 @@ swi_counter:
 @ =========================================================================
 @ Service calls
 mod_service:
+        .ifdef  TI_SHUTDOWN
+        teq     r1, #0x45                 @ Service_PreReset
+        beq     ti_prereset
+        .endif
         .ifdef  PLAT_A9
         teq     r1, #0x45                 @ (b72) PreReset: stop the workers
         beq     s_prereset
@@ -12157,7 +12308,13 @@ sched_idle:
         ldr     r1, [r10, #SC_PUSHES]     @ look at the queue once whatever we
         mvn     r1, r1                    @ saw last time: we may have taken
         str     r1, [r12, #D2_SEENP]      @ one thread and left ours queued
-1:      ldr     r1, [r10, #SC_MOVETO]     @ a newer MWC wants this core
+1:
+        .ifdef  TI_SHUTDOWN
+        ldr     r1, [r10, #SC_RSTPARK]
+        cmp     r1, #0
+        bne     ti_reset_park
+        .endif
+        ldr     r1, [r10, #SC_MOVETO]     @ a newer MWC wants this core
         cmp     r1, #0
         bne     rehome
         ldr     r1, [r10, #SC_NDLLO]      @ a futex deadline passed?
@@ -14379,6 +14536,13 @@ v_irq:  cpsid   f                         @ (0.45)
         ldr     r1, [r1, #SC_RSTPARK]
         cmp     r1, #0
         bne     a9_resetpark
+        .else
+        .ifdef  TI_SHUTDOWN
+        ldr     r1, [r12, #D2_SCHED]
+        ldr     r1, [r1, #SC_RSTPARK]
+        cmp     r1, #0
+        bne     ti_reset_park
+        .endif
         .endif
         bl      l1_answer                 @ (b120) core 0 wants our L1 cleaned?
         ldr     r3, [r12, #D2_CUR]        @ (b109) a hold (pages moving, a
@@ -14449,6 +14613,13 @@ tick:   mov     r1, #0
         ldr     r3, [r3, #SC_RSTPARK]
         cmp     r3, #0
         bne     a9_resetpark
+        .else
+        .ifdef  TI_SHUTDOWN
+        ldr     r3, [r12, #D2_SCHED]
+        ldr     r3, [r3, #SC_RSTPARK]
+        cmp     r3, #0
+        bne     ti_reset_park
+        .endif
         .endif
         ldr     r3, [r12, #D2_CUR]
         cmp     r3, #0
@@ -15529,6 +15700,17 @@ wk_end:
         .balign 0x200
 s1_start:
         adr     r12, s1data
+        .ifdef TI_WARM
+        @ We have left the parked loop. Restore while still physically
+        @ addressed, before advertising progress or reusing VFP state.
+        ldr     r0, [r12, #D1_TI_RESTORE]
+        cmp     r0, #0
+        beq     .Lti_fresh
+        vstmia  r9!, {d0-d15}
+        vstmia  r9, {d16-d19}
+        dsb     sy
+.Lti_fresh:
+        .endif
         mov     r0, #1
         str     r0, [r12, #D1_PROG]
         mrs     r0, cpsr
