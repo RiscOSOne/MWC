@@ -14,6 +14,25 @@ The Titanium package includes the native MWC module. [Titanium download](downloa
 
 ## Real Titanium Test Results
 
+### TiPCIFix 0.20 — 10/10 warm resets passed
+
+On 28 December 2026, a physical dual-core Elesar Titanium completed **10 consecutive `*MWCReset` warm resets** without freezing. The board ran RISC OS 5.49 (22 Nov 2026) with the softloaded `Ti549G20` ROM (TiPCIFix 0.20, CRC `&0F5C`) and MWC-Power build 121, level 17. The [Titanium download](downloads/MWCTitanium.zip) above is an earlier build.
+
+RISC OS ran on core 0. After each reset, `MWC_ReadStats` showed core 1's completed job count rising from zero to two after BBC BASIC and to four after DDE C. Core 1 finished **40 jobs with no kills or faults**. The totals exclude the preparatory stock reset and the initial SoftLoad checks.
+
+| Check | Warm resets passed | Result on each reset |
+| --- | ---: | --- |
+| BBC BASIC Mandelbrot | 10/10 | 2 jobs on core 1, checksum `FC256A09` |
+| DDE C Mandelbrot | 10/10 | 2 jobs on core 1, checksum `B5C456E4` |
+| SK704 PCIe | 10/10 | Gen 2 ×1 at both root port and endpoint |
+| NVMe | 10/10 | Both volumes mapped and both file samples matched their SHA-256 baselines |
+
+PCIe and NVMe checks ran before and after each demo pair. The NVMe checks read 126 bytes from `NVMe::4` and 536 bytes from `NVMe::5`. They did not test writes.
+
+The fourth-reset freeze seen with TiPCIFix 0.18 and 0.19 did not recur. Its cause remains unconfirmed.
+
+### Earlier Titanium download — cold boot
+
 Both demos passed on a physical dual-core Titanium running RISC OS 5.49 (22 Nov 2026), after a full power cycle. `MWC_ReadStats` recorded zero core 1 runs before either demo started.
 
 | Demo | Jobs finished on core 1 | Checksum | Worker faults |
@@ -21,7 +40,7 @@ Both demos passed on a physical dual-core Titanium running RISC OS 5.49 (22 Nov 
 | [BBC BASIC Mandelbrot](screenshots/titanium-basic.png) | 2 | `FC256A09` | 0 |
 | [DDE C Mandelbrot](screenshots/titanium-c.png) | 2 | `B5C456E4` | 0 |
 
-The warm reset preserved the core 1 release flag. MWC refused to reload, so neither demo could run on core 1 on that boot. [Hardware test log](tests/Titanium.txt)
+In that earlier test, the subsequent warm reset preserved the core 1 release flag. MWC refused to reload, so neither demo could run on core 1 on that boot. [Hardware test log](tests/Titanium.txt)
 
 ## See it running
 
