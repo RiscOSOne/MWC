@@ -14,6 +14,29 @@ The A15Emulate package runs up to four workers on the Mac. The separate Titanium
 
 The ZIP includes the tested MWC-Power module, BBC BASIC and DDE C demos, and their source. Extract it into a fresh directory to avoid mixing it with the earlier MWC-Ti build. The test ROM is separate.
 
+## Titanium 5.49 ROM and SoftLoad instructions
+
+**[Download Ti549G20.zip](https://github.com/RiscOSOne/MWC/raw/refs/heads/main/downloads/Ti549G20.zip)** · [ZIP checksums](downloads/SHA256SUMS)
+
+This separate download contains the **RISC OS 5.49 ROM with TiPCIFix 0.20** and a plain-text guide for the Elesar Titanium AM5728. It includes the NVMe shutdown changes used in the ten-reset test below. Supply your own working Titanium SoftLoad executable. The ROM components retain their own licences, separate from MWC’s MIT licence.
+
+**Use manual SoftLoad only.** Back up your data and save your work. Keep the trial outside `!Boot` and automatic SoftLoad directories. Do not flash the image.
+
+1. Extract the ZIP with a RISC OS archive tool that preserves ARC0 filetypes. In `TiROM020`, check that `Ti549G20` is type `&FE5`, exactly 5,242,880 bytes, CRC-16 `&0F5C`. Its SHA-256 is `b5572671832e8f484dcbab7714834f49654a4b06c24ce96a3646a355f558b520`.
+2. Put a copy of `SoftLoad` (type `&FF8`) beside the ROM. Start with core 1 free and no core manager loaded. On the test board we used a preparatory `*MWCReset` from MWC-Power to leave CPU1 off, then ran SoftLoad before reloading MWC.
+3. Make `TiROM020` the current directory. Enter these lines individually at the star prompt. Stop on any error. **The last command restarts the machine.**
+
+   ```text
+   Info Ti549G20
+   RMEnsure SharedCLibrary 5.46 Error SharedCLibrary 5.46 required
+   Run SoftLoad -v -m 12M Ti549G20 .NONE.
+   ```
+
+4. After the desktop returns, check `*FX0` for RISC OS 5.49 and `*Help TiPCIFix` for 0.20. With an NVMe drive fitted, check `*TiPCIFix` for the root and endpoint link speeds and `*NVMeFS_DriveMap` for your expected volumes.
+5. Follow the [MWC-Power loading and reset instructions](native-titanium) to run both demos. After each `*MWCReset`, check the version and reload MWC-Power.
+
+To return to the usual ROM, shut down normally and power off. With no automatic loader configured, the next power-on uses the installed ROM.
+
 ## Real Titanium Test Results
 
 ### TiPCIFix 0.20 — 10/10 warm resets passed

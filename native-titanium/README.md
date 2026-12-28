@@ -4,7 +4,7 @@
 
 [Download MWCTitanium.zip](https://github.com/RiscOSOne/MWC/raw/refs/heads/main/downloads/MWCTitanium.zip) · [Physical test results](../README.md#real-titanium-test-results)
 
-MWC 1.21 (build 121, interface level 17) runs one native worker on core 1. RISC OS and the calling application run on core 0. The ten warm resets were tested on RISC OS 5.49 with the softloaded Ti549G20 ROM (TiPCIFix 0.20). The ROM and its NVMe changes are separate from this download. Earlier ROM trials froze during warm resets.
+MWC 1.21 (build 121, interface level 17) runs one native worker on core 1. RISC OS and the calling application run on core 0. The ten warm resets were tested on RISC OS 5.49 with the softloaded Ti549G20 ROM (TiPCIFix 0.20). See the [separate ROM download and SoftLoad instructions](../README.md#titanium-549-rom-and-softload-instructions). Earlier ROM trials froze during warm resets.
 
 ## Load MWC-Power
 
