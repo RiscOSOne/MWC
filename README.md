@@ -18,24 +18,21 @@ The ZIP includes the tested MWC-Power module, BBC BASIC and DDE C demos, and the
 
 **[Download Ti549G20.zip](https://github.com/RiscOSOne/MWC/raw/refs/heads/main/downloads/Ti549G20.zip)** · [ZIP checksums](downloads/SHA256SUMS)
 
-This separate download contains the **RISC OS 5.49 ROM with TiPCIFix 0.20** and a plain-text guide for the Elesar Titanium AM5728. It includes the NVMe shutdown changes used in the ten-reset test below. Supply your own working Titanium SoftLoad executable. The ROM components retain their own licences, separate from MWC’s MIT licence.
+For the **Elesar Titanium AM5728 only**. This ZIP includes RISC OS 5.49 with TiPCIFix 0.20 and the NVMe shutdown changes tested below, plus SoftLoad and a checked launcher. SoftLoad restarts the computer using the ROM image in RAM. **It does not flash the board.** Keep the trial outside `!Boot` and automatic SoftLoad directories.
 
-**Use manual SoftLoad only.** Back up your data and save your work. Keep the trial outside `!Boot` and automatic SoftLoad directories. Do not flash the image.
-
-1. Extract the ZIP with a RISC OS archive tool that preserves ARC0 filetypes. In `TiROM020`, check that `Ti549G20` is type `&FE5`, exactly 5,242,880 bytes, CRC-16 `&0F5C`. Its SHA-256 is `b5572671832e8f484dcbab7714834f49654a4b06c24ce96a3646a355f558b520`.
-2. Put a copy of `SoftLoad` (type `&FF8`) beside the ROM. Start with core 1 free and no core manager loaded. On the test board we used a preparatory `*MWCReset` from MWC-Power to leave CPU1 off, then ran SoftLoad before reloading MWC.
-3. Make `TiROM020` the current directory. Enter these lines individually at the star prompt. Stop on any error. **The last command restarts the machine.**
-
-   ```text
-   Info Ti549G20
-   RMEnsure SharedCLibrary 5.46 Error SharedCLibrary 5.46 required
-   Run SoftLoad -v -m 12M Ti549G20 .NONE.
-   ```
-
+1. Back up your data. Extract the ZIP into a fresh directory with a RISC OS archive tool that preserves ARC0 filetypes. Keep all six files together in `TiROM020`. You need SharedCLibrary 5.46 or later.
+2. Save your work and close applications. Start with core 1 free. If running MWC-Power, use `*MWCReset` first as on the test board. Wait for the desktop and leave MWC unloaded.
+3. **Double-click `Run020` only when ready to restart immediately.** Alternatively, make `TiROM020` current and enter `Obey Run020` at the star prompt. The launcher checks the platform, rejects loaded MWC, SMPLib or SMPHelper modules, and verifies the ROM length and CRC before invoking SoftLoad. If a check fails, correct the error before retrying. Running SoftLoad directly skips these checks.
 4. After the desktop returns, check `*FX0` for RISC OS 5.49 and `*Help TiPCIFix` for 0.20. With an NVMe drive fitted, check `*TiPCIFix` for the root and endpoint link speeds and `*NVMeFS_DriveMap` for your expected volumes.
 5. Follow the [MWC-Power loading and reset instructions](native-titanium) to run both demos. After each `*MWCReset`, check the version and reload MWC-Power.
 
 To return to the usual ROM, shut down normally and power off. With no automatic loader configured, the next power-on uses the installed ROM.
+
+The ROM file `Ti549G20` (type `&FE5`) is 5,242,880 bytes, CRC-16 `&0F5C`. If the ROM check fails, extract a fresh copy and verify its SHA-256 against `b5572671832e8f484dcbab7714834f49654a4b06c24ce96a3646a355f558b520`.
+
+TitaniumEmu rejected a one-byte change and a truncated image, then booted the intact image through [Run020](titanium-softload/Run020%2Cfeb) and [CheckROM](titanium-softload/CheckROM%2Cfff). The hardware test below used the same ROM and SoftLoad executable with an earlier launch procedure.
+
+The unmodified SoftLoad executable comes from RISC OS Open ABRelease. Its Apache 2.0 licence is in `SLLicence`. The ROM components retain their own licences. The launcher and checker use CDDL-1.0. MWC retains its MIT licence.
 
 ## Real Titanium Test Results
 
